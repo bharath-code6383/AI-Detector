@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NucleusID - AI Detection Interface</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- React & ReactDOM -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+<!-- Babel for JSX -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+body { background-color: #000; color: #00f3ff; }
+@keyframes scan {0% { top: 0%; opacity: 0; }10% { opacity: 1; }90% { opacity: 1; }100% { top: 100%; opacity: 0; }}
+@keyframes loading {0% { transform: translateX(-100%); }100% { transform: translateX(200%); }}
+.animate-spin-slow {animation: spin 8s linear infinite;}
+@keyframes spin {from { transform: rotate(0deg); } to { transform: rotate(360deg); }}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// --- ICONS ---
+const AtomIcon = ({ className }) => (
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="1"/><path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/><path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/></svg>
+);
+const UserIcon = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>);
+const LockIcon = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>);
+const ActivityIcon = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>);
+const UploadIcon = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>);
+const ScanIcon = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>);
+const CpuIcon = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>);
+
+// --- Particle Background ---
+const ParticleBackground = () => {
+    const canvasRef = useRef(null);
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let particles = [];
+
+        const resize = () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        };
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.vx = (Math.random() - 0.5) * 0.5;
+                this.vy = (Math.random() - 0.5) * 0.5;
+                this.size = Math.random() * 2 + 1;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                if (this.x < 0 || this.x > width) this.vx *= -1;
+                if (this.y < 0 || this.y > height) this.vy *= -1;
+            }
+            draw() {
+                ctx.fillStyle = 'rgba(0, 243, 255, 0.5)';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        const init = () => {
+            particles = [];
+            for (let i = 0; i < 60; i++) particles.push(new Particle());
+        };
+
+        const animate = () => {
+            ctx.clearRect(0, 0, width, height);
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 150) {
+                        ctx.strokeStyle = `rgba(0, 243, 255, ${1 - dist / 150})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.beginPath();
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.stroke();
+                    }
+                }
+                particles[i].update();
+                particles[i].draw();
+            }
+            requestAnimationFrame(animate);
+        };
+
+        window.addEventListener('resize', resize);
+        resize();
+        init();
+        animate();
+        return () => window.removeEventListener('resize', resize);
+    }, []);
+
+    return <canvas ref={canvasRef} className="fixed top-0 left-0 w-full h-full pointer-events-none z-0" />;
+};
+
+// --- Main App ---
+function App() {
+    const [currentPage, setCurrentPage] = useState('login');
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const [selectedImage, setSelectedImage] = useState(null);
+    const [fileToUpload, setFileToUpload] = useState(null);
+    const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [result, setResult] = useState(null);
+    const [dragActive, setDragActive] = useState(false);
+    const [errorMsg, setErrorMsg] = useState('');
+
+    const API_URL = 'http://127.0.0.1:5000/api';
+
+    const handleLogin = async (e) => {
+        e.preventDefault();
+        setErrorMsg('');
+        try {
+            const response = await fetch(`${API_URL}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await response.json();
+            if (response.ok) setCurrentPage('home');
+            else setErrorMsg(data.message || 'Login Failed');
+        } catch (err) {
+            console.warn("Backend not reachable, demo mode activated.");
+            if(username && password) setCurrentPage('home');
+            else setErrorMsg('Server connection failed.');
+        }
+    };
+
+    const handleFileDrop = (e) => { e.preventDefault(); setDragActive(false); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+    const handleFileSelect = (e) => { if(e.target.files[0]) handleFile(e.target.files[0]); };
+    const handleFile = (file) => {
+        setFileToUpload(file);
+        const reader = new FileReader();
+        reader.onload = (e) => { setSelectedImage(e.target.result); setResult(null); setErrorMsg(''); };
+        reader.readAsDataURL(file);
+    };
+
+    const startAnalysis = async () => {
+        if (!fileToUpload) return;
+        setIsAnalyzing(true);
+        setErrorMsg('');
+        const formData = new FormData();
+        formData.append('file', fileToUpload);
+
+        try {
+            const response = await fetch(`${API_URL}/analyze`, { method: 'POST', body: formData });
+            const data = await response.json();
+            if (response.ok) setResult(data);
+            else setErrorMsg(data.error || 'Analysis Failed');
+        } catch (error) {
+            setTimeout(() => {
+                const probability = Math.floor(Math.random() * 40) + 60;
+                const isAI = Math.random() > 0.5;
+                setResult({ is_ai: isAI, confidence: probability, details: isAI ? "[DEMO] Diffusion artifacts detected." : "[DEMO] Natural sensor noise observed." });
+            }, 2000);
+        } finally { setIsAnalyzing(false); }
+    };
+
+    const renderLogin = () => (
+        <div className="z-10 w-full max-w-md p-8 bg-black/80 backdrop-blur-md border border-cyan-500/30 rounded-xl shadow-[0_0_50px_rgba(0,243,255,0.1)]">
+            <div className="flex justify-center mb-6"><div className="p-4 rounded-full bg-cyan-900/20 border border-cyan-500/50"><AtomIcon className="w-12 h-12 text-cyan-400 animate-spin-slow" /></div></div>
+            <h2 className="text-3xl font-mono text-center text-cyan-400 mb-2 tracking-widest">NUCLEUS<span className="text-white">ID</span></h2>
+            <p className="text-center text-cyan-700/80 mb-8 font-mono text-xs">SECURE ACCESS // BIOMETRIC VERIFICATION</p>
+            {errorMsg && <p className="text-red-500 text-center font-mono text-sm mb-4">{errorMsg}</p>}
+            <form onSubmit={handleLogin} className="space-y-6">
+                <div className="group relative">
+                    <UserIcon className="absolute left-3 top-3 w-5 h-5 text-cyan-600" />
+                    <input type="text" placeholder="OPERATOR ID" value={username} onChange={(e) => setUsername(e.target.value)}
+                    className="w-full bg-black/50 border border-cyan-800 rounded px-10 py-3 text-cyan-100 placeholder-cyan-900 focus:outline-none focus:border-cyan-400 font-mono" />
+                </div>
+                <div className="group relative">
+                    <LockIcon className="absolute left-3 top-3 w-5 h-5 text-cyan-600" />
+                    <input type="password" placeholder="ACCESS KEY" value={password} onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-black/50 border border-cyan-800 rounded px-10 py-3 text-cyan-100 placeholder-cyan-900 focus:outline-none focus:border-cyan-400 font-mono" />
+                </div>
+                <button type="submit" className="w-full bg-cyan-600/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/50 py-3 rounded font-mono tracking-widest uppercase flex justify-center items-center gap-2">
+                    Initialize Session <ActivityIcon className="w-4 h-4" />
+                </button>
+            </form>
+        </div>
+    );
+
+    const renderAnalysis = () => (
+        <div className="z-10 w-full max-w-4xl p-6 flex flex-col items-center">
+            <div className="w-full flex justify-between items-center mb-8 border-b border-cyan-900/50 pb-4">
+                <div className="flex items-center gap-3"><AtomIcon className="w-6 h-6 text-cyan-400" /><span className="text-cyan-400 font-mono tracking-widest">NUCLEUS ANALYSIS PROTOCOL</span></div>
+                <button onClick={() => { setSelectedImage(null); setResult(null); }} className="text-xs font-mono text-cyan-700 hover:text-cyan-400">RESET MODULE</button>
+            </div>
+
+            <div className="flex flex-col md:flex-row gap-8 w-full">
+                <div className="flex-1 relative group">
+                    <div className="relative overflow-hidden rounded-lg border border-cyan-800 bg-black/50 aspect-square flex items-center justify-center">
+                        {selectedImage ? (
+                            <React.Fragment>
+                                <img src={selectedImage} alt="Target" className="object-cover w-full h-full opacity-80" />
+                                {isAnalyzing && (
+                                    <div className="absolute inset-0 z-20">
+                                        <div className="w-full h-1 bg-cyan-400 shadow-[0_0_15px_#00f3ff] absolute top-0 animate-[scan_2s_ease-in-out_infinite]" />
+                                        <div className="absolute inset-0 bg-cyan-400/10 animate-pulse" />
+                                    </div>
+                                )}
+                                <div className="absolute inset-0 border-2 border-cyan-500/30 pointer-events-none"></div>
+                            </React.Fragment>
+                        ) : (
+                            <div className={`absolute inset-0 flex flex-col items-center justify-center cursor-pointer transition-all ${dragActive ? 'bg-cyan-900/20 border-cyan-400' : ''}`}
+                                onDragEnter={() => setDragActive(true)} onDragLeave={() => setDragActive(false)} onDragOver={(e) => e.preventDefault()} onDrop={handleFileDrop}>
+                                <label className="flex flex-col items-center cursor-pointer">
+                                    <UploadIcon className="w-16 h-16 text-cyan-800 mb-4" />
+                                    <span className="text-cyan-600 font-mono text-sm">INITIATE UPLOAD</span>
+                                    <input type="file" className="hidden" onChange={handleFileSelect} accept="image/*" />
+                                </label>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex-1 flex flex-col justify-center space-y-6">
+                    {!selectedImage && <div className="text-center md:text-left space-y-2"><h3 className="text-xl font-mono text-white">AWAITING INPUT...</h3><p className="text-cyan-800 text-sm font-mono max-w-xs">Supports standard raster formats.</p></div>}
+
+                    {selectedImage && !isAnalyzing && !result && (
+                        <div className="space-y-4">
+                            <div className="p-4 bg-cyan-900/10 border border-cyan-800/50 rounded">
+                                <p className="text-cyan-400 text-xs font-mono mb-1">TARGET ACQUIRED</p>
+                                <p className="text-white font-mono text-sm">Ready to scan.</p>
+                            </div>
+                            <button onClick={startAnalysis} className="w-full bg-cyan-600 text-black font-bold py-4 rounded font-mono tracking-widest hover:bg-cyan-400 transition-all flex justify-center items-center gap-2">
+                                <ScanIcon className="w-5 h-5" /> EXECUTE SCAN
+                            </button>
+                        </div>
+                    )}
+
+                    {isAnalyzing && (
+                        <div className="space-y-4 font-mono text-xs text-cyan-400">
+                            <div className="flex justify-between"><span>NEURAL MATCHING...</span><span>[ACTIVE]</span></div>
+                            <div className="w-full h-1 bg-cyan-900 rounded overflow-hidden">
+                                <div className="h-full bg-cyan-400 w-2/3 animate-[loading_1s_ease-in-out_infinite]" />
+                            </div>
+                            <div className="space-y-1 opacity-70">
+                                <p>&gt; Parsing frequency domain...</p>
+                                <p>&gt; Analyzing noise distribution...</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {result && (
+                        <div className="bg-black/80 border border-cyan-500/50 p-6 rounded-lg">
+                            <div className="flex items-center gap-4 mb-4">
+                                {result.is_ai ? <CpuIcon className="w-10 h-10 text-red-500" /> : <UserIcon className="w-10 h-10 text-green-500" />}
+                                <div>
+                                    <h3 className={`text-2xl font-bold font-mono tracking-widest ${result.is_ai ? 'text-red-500' : 'text-green-500'}`}>
+                                        {result.is_ai ? 'SYNTHETIC' : 'ORGANIC'}
+                                    </h3>
+                                    <p className="text-cyan-600 text-xs font-mono">CONFIDENCE: {result.confidence}%</p>
+                                </div>
+                            </div>
+                            <div className="h-px w-full bg-cyan-900/50 my-4" />
+                            <p className="text-white/80 text-sm font-light font-mono leading-relaxed">{result.details}</p>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="min-h-screen bg-black text-cyan-100 font-sans flex items-center justify-center relative overflow-hidden">
+            <ParticleBackground />
+            <div className="fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,#000000_100%)] pointer-events-none z-0" />
+            {currentPage === 'login' ? renderLogin() : renderAnalysis()}
+        </div>
+    );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+</script>
+</body>
+</html>
